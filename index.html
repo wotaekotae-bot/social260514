@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>유럽의 국가와 자연환경 퀴즈</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    /* Space Blue + Neon Green 다크모드 테마 */
+    body { background-color: #0f172a; color: #f8fafc; font-family: 'Pretendard', sans-serif; overscroll-behavior: none; }
+    .glass-panel { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+    .btn-primary { background: linear-gradient(135deg, #22c55e, #16a34a); color: white; transition: transform 0.1s, opacity 0.2s; }
+    .btn-primary:active { transform: scale(0.97); }
+    .option-btn { background: #1e293b; border: 2px solid #334155; transition: all 0.2s; min-height: 56px; }
+    .option-btn.selected { border-color: #3b82f6; background: rgba(59, 130, 246, 0.2); }
+    .option-btn.correct-highlight { border-color: #22c55e; background: rgba(34, 197, 94, 0.2); }
+    .option-btn.wrong-highlight { border-color: #ef4444; background: rgba(239, 68, 68, 0.2); }
+    
+    /* 짝맞추기 / DND용 스타일 */
+    .match-btn { background: #334155; border: 2px solid transparent; transition: 0.2s; }
+    .match-btn.active { border-color: #facc15; background: #475569; }
+    .match-btn.matched { background: #166534; opacity: 0.7; pointer-events: none; border-color: #22c55e; }
+    .dnd-zone { min-height: 80px; border: 2px dashed #475569; border-radius: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.5rem; }
+    
+    /* SVG 핫스팟 */
+    .hotspot-target { cursor: pointer; transition: 0.2s; fill: rgba(59,130,246,0.5); }
+    .hotspot-target:hover { fill: rgba(59,130,246,0.8); }
+    
+    /* 스크롤바 숨김 */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4">
+
+<!-- ⭐ 교사가 직접 채워 넣는 설정 상수 — 코드 상단에 위치 -->
+<script>
+  const SCRIPT_URL     = 'https://script.google.com/macros/s/AKfycbz_lnXu3nktgesLKbnTJVYeIetuNFck1HB40NCMJqz0V6rnWqPB3C0eN6pf6NnpoqEb/exec';  // ← 여기에 Apps Script 웹 앱 URL 붙여넣기
+  const TEACHER_EMAIL  = '';  // ← 여기에 교사 이메일 붙여넣기 (선택)
+</script>
+
+<!-- 화면 1: 시작 화면 -->
+<div id="start-screen" class="w-full max-w-md mt-10 flex flex-col gap-6">
+  <div class="glass-panel p-6 rounded-2xl text-center shadow-xl">
+    <div class="inline-block p-3 rounded-full bg-blue-500/20 text-blue-400 mb-4">
+      <i class="fa-solid fa-earth-europe text-4xl"></i>
+    </div>
+    <h1 class="text-2xl font-bold mb-2">유럽의 국가와 자연환경</h1>
+    <p class="text-slate-400 text-sm mb-4">사회 · 10문항 (객관식4 / OX2 / 기타4)</p>
+    
+    <div class="space-y-3 text-left">
+      <input type="number" id="stu-grade" placeholder="학년 (예: 1)" class="w-full p-3 rounded-xl bg-slate-800 border border-slate-600 focus:outline-none focus:border-green-500 text-white placeholder-slate-500" required>
+      <input type="number" id="stu-class" placeholder="반 (예: 3)" class="w-full p-3 rounded-xl bg-slate-800 border border-slate-600 focus:outline-none focus:border-green-500 text-white placeholder-slate-500" required>
+      <input type="number" id="stu-num" placeholder="번호 (예: 15)" class="w-full p-3 rounded-xl bg-slate-800 border border-slate-600 focus:outline-none focus:border-green-500 text-white placeholder-slate-500" required>
+      <input type="text" id="stu-name" placeholder="이름 (예: 홍길동)" class="w-full p-3 rounded-xl bg-slate-800 border border-slate-600 focus:outline-none focus:border-green-500 text-white placeholder-slate-500" required>
+    </div>
+    
+    <button onclick="startQuiz()" class="btn-primary w-full p-4 rounded-xl text-lg font-bold mt-6 shadow-lg shadow-green-500/30">
+      퀴즈 시작하기 <i class="fa-solid fa-arrow-right ml-2"></i>
+    </button>
+  </div>
+</div>
+
+<!-- 화면 2: 퀴즈 화면 -->
+<div id="quiz-screen" class="w-full max-w-lg hidden flex-col h-[95vh] justify-between">
+  <!-- 상단 프로그레스 & 헤더 -->
+  <div>
+    <div class="flex justify-between items-center mb-2">
+      <span id="quiz-progress-text" class="text-sm font-medium text-slate-400">문제 1 / 10</span>
+      <span id="quiz-timer" class="text-sm font-mono text-green-400">00:00</span>
+    </div>
+    <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden mb-6">
+      <div id="quiz-progress-bar" class="bg-gradient-to-r from-blue-500 to-green-500 h-full w-10 transition-all duration-300"></div>
+    </div>
+    
+    <!-- 문제 내용 영역 -->
+    <div class="glass-panel p-6 rounded-2xl shadow-lg mb-4 relative">
+      <span id="quiz-type-badge" class="absolute -top-3 left-4 bg-blue-600 text-xs px-3 py-1 rounded-full font-bold">객관식</span>
+      <h2 id="question-text" class="text-xl font-bold mt-2 leading-snug">질문이 여기에 표시됩니다.</h2>
+      
+      <!-- 핫스팟/이미지 영역 -->
+      <div id="image-container" class="mt-4 hidden rounded-xl overflow-hidden bg-slate-800 flex justify-center items-center relative"></div>
+    </div>
+  </div>
+
+  <!-- 입력/선택 영역 -->
+  <div id="options-container" class="flex flex-col gap-3 overflow-y-auto pb-4">
+    <!-- 동적 생성됨 -->
+  </div>
+
+  <!-- 하단 제출 버튼 -->
+  <div class="mt-auto pt-2">
+    <button id="submit-btn" onclick="submitAnswer()" class="btn-primary w-full p-4 rounded-xl text-lg font-bold shadow-lg shadow-green-500/30">
+      정답 확인
+    </button>
+  </div>
+</div>
+
+<!-- 피드백 모달 (학생 친화적) -->
+<div id="feedback-modal" class="fixed inset-0 bg-slate-900/90 z-50 hidden flex-col justify-end sm:justify-center items-center p-4">
+  <div class="bg-slate-800 w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+    <div id="feedback-header" class="p-6 text-center text-xl font-bold border-b border-slate-700 flex flex-col items-center">
+      <div id="feedback-icon" class="text-5xl mb-3">🎉</div>
+      <span id="feedback-title">정답이에요!</span>
+    </div>
+    <div class="p-6 overflow-y-auto space-y-4">
+      <div id="feedback-student-answer" class="text-sm text-slate-400 bg-slate-900 p-3 rounded-lg border border-slate-700 hidden"></div>
+      <div class="bg-blue-900/30 p-4 rounded-xl border border-blue-500/30">
+        <h3 class="text-blue-400 font-bold mb-1"><i class="fa-solid fa-lightbulb mr-1"></i> 핵심 해설</h3>
+        <p id="feedback-explanation" class="text-slate-200 leading-relaxed"></p>
+      </div>
+      <div class="bg-green-900/30 p-4 rounded-xl border border-green-500/30">
+        <h3 class="text-green-400 font-bold mb-1"><i class="fa-solid fa-star mr-1"></i> 기억 포인트</h3>
+        <p id="feedback-keypoint" class="text-slate-200 font-medium"></p>
+      </div>
+      <div id="feedback-confusing" class="bg-red-900/30 p-4 rounded-xl border border-red-500/30 hidden">
+        <h3 class="text-red-400 font-bold mb-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i> 헷갈리기 쉬운 포인트</h3>
+        <p id="feedback-confusing-text" class="text-slate-200"></p>
+      </div>
+    </div>
+    <div class="p-4 bg-slate-800 border-t border-slate-700">
+      <button onclick="nextQuestion()" class="btn-primary w-full p-4 rounded-xl text-lg font-bold">다음 문제로 <i class="fa-solid fa-arrow-right"></i></button>
+    </div>
+  </div>
+</div>
+
+<!-- 화면 3: 결과 화면 -->
+<div id="result-screen" class="w-full max-w-md hidden flex-col items-center gap-6 mt-10">
+  <div class="glass-panel p-8 rounded-3xl text-center w-full shadow-2xl">
+    <i class="fa-solid fa-trophy text-6xl text-yellow-400 mb-4 drop-shadow-[0_0_15px_rgba(250,204,21,0.5)]"></i>
+    <h2 class="text-2xl font-bold mb-1">학습 완료!</h2>
+    <p id="result-message" class="text-lg text-slate-300 mb-6">수고했어요 😊</p>
+    
+    <div class="bg-slate-900 rounded-2xl p-6 mb-6 border border-slate-700">
+      <div class="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-blue-500 mb-2" id="result-score">100점</div>
+      <p class="text-slate-400 text-sm">정답률: <span id="result-pct">100</span>% / 소요 시간: <span id="result-time">00:00</span></p>
+    </div>
+
+    <div class="w-full max-h-60 overflow-y-auto bg-slate-800/50 rounded-xl p-4 border border-slate-700 mb-6 text-left">
+      <h3 class="font-bold text-slate-300 mb-3 border-b border-slate-600 pb-2">📋 문항별 결과</h3>
+      <ul id="result-list" class="space-y-2 text-sm"></ul>
+    </div>
+
+    <button onclick="saveAndFinish()" id="finish-btn" class="btn-primary w-full p-4 rounded-xl text-lg font-bold shadow-lg shadow-green-500/30 flex justify-center items-center gap-2">
+      <i class="fa-solid fa-cloud-arrow-up"></i> 결과 제출 및 저장
+    </button>
+    <button onclick="retryWrong()" id="retry-btn" class="w-full p-4 rounded-xl text-lg font-bold mt-3 bg-slate-700 hover:bg-slate-600 transition hidden">
+      <i class="fa-solid fa-rotate-right"></i> 틀린 문제 다시 풀기
+    </button>
+  </div>
+</div>
+
+<script>
+  // ==========================================
+  // 퀴즈 데이터 정의 (유럽의 자연환경과 도시)
+  // ==========================================
+  const rawQuizData = [
+    {
+      id: 'q1', type: 'multiple',
+      question: '서부 유럽의 자연환경과 농업 특성으로 가장 적절한 것은?',
+      options: [
+        '여름이 매우 덥고 건조하여 올리브와 오렌지 등 수목 농업이 발달했다.',
+        '겨울이 길고 추워 침엽수림 지대인 타이가가 넓게 분포하고 임업이 발달했다.',
+        '바다에서 불어오는 편서풍의 영향으로 기온의 연교차가 작고 강수량이 고르다.',
+        '오랜 기간 침식 작용을 받아 스칸디나비아산맥처럼 해발 고도가 낮은 산이 많다.',
+        '현재도 화산 활동이 활발하여 지열 발전소와 온천 관광이 크게 발달했다.'
+      ],
+      answerIndex: 2,
+      explanation: '서부 유럽은 편서풍과 난류의 영향으로 서안 해양성 기후가 나타납니다. 일 년 내내 비가 고르게 내리고 온화하여 목초지 조성에 유리해 가축 사육과 곡물 재배를 함께하는 혼합 농업이 발달했습니다.',
+      keyPoint: '서부 유럽 = 편서풍 영향 = 서안 해양성 기후 = 혼합 농업',
+      confusingPoint: '올리브와 오렌지를 재배하는 수목 농업은 여름이 덥고 건조한 남부 유럽(지중해성 기후)의 특징입니다.'
+    },
+    {
+      id: 'q2', type: 'multiple',
+      question: '유럽의 지형에 대한 설명으로 옳은 것은?',
+      options: [
+        '스칸디나비아산맥은 비교적 최근에 형성되어 해발 고도가 매우 높고 험준하다.',
+        '알프스산맥은 오랜 기간 침식을 받아 낮고 완만한 지형을 이룬다.',
+        '노르웨이의 송네 피오르는 하천의 침식 작용으로 만들어진 브이(V)자형 곡이다.',
+        '알프스산맥의 마터호른은 빙하의 침식 작용으로 형성된 뾰족한 산봉우리이다.',
+        '아이슬란드와 영국에는 현재도 분화 활동을 계속하는 활화산이 다수 분포한다.'
+      ],
+      answerIndex: 3,
+      explanation: '알프스산맥과 북부 유럽에서는 빙하 지형을 볼 수 있습니다. 마터호른은 빙하의 침식으로 깎여 뾰족해진 산봉우리(혼)입니다.',
+      keyPoint: '마터호른, 피오르 = 빙하의 침식 작용',
+      confusingPoint: '스칸디나비아산맥이 침식을 오래 받아 낮고 완만하며, 알프스산맥이 최근에 형성되어 높고 험준합니다.'
+    },
+    {
+      id: 'q3', type: 'ox',
+      question: '남부 유럽은 여름철에 고온 건조한 기후를 잘 견딜 수 있도록 껍질이 두꺼운 올리브, 오렌지 등을 재배하는 수목 농업이 발달하였다.',
+      answer: true,
+      explanation: '남부 유럽은 지중해성 기후가 나타나 여름에는 비가 적게 내리고 매우 덥습니다. 이 기후에 적응하기 위해 뿌리가 깊고 잎이 단단한 작물을 기르는 수목 농업이 발달했습니다.',
+      keyPoint: '남부 유럽 = 지중해성 기후 = 여름 고온 건조 = 수목 농업(올리브)'
+    },
+    {
+      id: 'q4', type: 'ox',
+      question: '동부 유럽은 영국, 프랑스, 독일 등이 속하며, 교육과 의료 등 복지 제도가 세계에서 가장 잘 갖추어져 있다.',
+      answer: false,
+      explanation: '영국, 프랑스, 독일은 서부 유럽에 속하며 산업과 경제가 발달했습니다. 교육과 의료 등 복지가 발달한 곳은 스웨덴, 노르웨이 등 북부 유럽입니다.',
+      keyPoint: '복지 발달 = 북부 유럽 / 산업 발달 = 서부 유럽 / 잠재력 큼 = 동부 유럽'
+    },
+    {
+      id: 'q5', type: 'short',
+      question: '과거 로마 제국의 수도였으며, 도시 내부에 가톨릭교의 중심지인 <b>바티칸</b>이 있고 콜로세움 등 역사 유적이 풍부한 이탈리아의 수도는 어디일까요?',
+      answers: ['로마', 'Rome', '로마시'],
+      explanation: '로마는 고대 로마 제국의 중심지이자 역사적인 유적이 그대로 보존되어 있어 도시 전체가 거대한 박물관처럼 보이는 세계적인 관광 도시입니다.',
+      keyPoint: '바티칸, 콜로세움, 이탈리아 수도 = 로마'
+    },
+    {
+      id: 'q6', type: 'consonant',
+      question: '18세기 산업 혁명이 가장 먼저 시작된 곳으로, 현재는 세계 금융의 중심지 역할을 하며 상징물로 국회 의사당 시계탑이 있는 영국의 수도는?',
+      hint: 'ㄹㄷ',
+      answer: '런던',
+      explanation: '영국의 런던은 템스강을 끼고 발달한 대도시로 타워 브리지, 빅 벤 등의 상징물이 유명합니다.',
+      keyPoint: '산업 혁명 시작, 세계 금융 중심지, 영국의 수도 = 런던'
+    },
+    {
+      id: 'q7', type: 'fivehints',
+      question: '이 도시는 어디일까요?',
+      hints: [
+        '서부 유럽에 위치한 국가의 수도입니다.',
+        '19세기 이후 산업화로 크게 성장했습니다.',
+        '루브르 박물관 등 역사적 건축물과 미술품이 많습니다.',
+        '세계 문화와 예술의 중심지로 불립니다.',
+        '1889년 세계 박람회를 위해 세워진 철탑인 "에펠 탑"이 대표적인 상징물입니다.'
+      ],
+      answer: '파리',
+      explanation: '프랑스의 수도인 파리는 패션, 예술, 문화의 중심지이자 유럽을 대표하는 아름다운 도시입니다.',
+      keyPoint: '프랑스 수도, 문화·예술 중심지, 에펠 탑 = 파리'
+    },
+    {
+      id: 'q8', type: 'dnd',
+      question: '다음 기후와 그에 따른 농업/경관 특징을 알맞게 짝지어 보세요. (항목 터치 후 빈칸 터치)',
+      items: [
+        { id: 'i1', label: '혼합 농업 발달' },
+        { id: 'i2', label: '타이가(침엽수림) 분포' },
+        { id: 'i3', label: '흰 벽돌집과 수목 농업' }
+      ],
+      zones: [
+        { id: 'z1', label: '지중해성 기후 (남부 유럽)', correctId: 'i3' },
+        { id: 'z2', label: '서안 해양성 기후 (서부 유럽)', correctId: 'i1' },
+        { id: 'z3', label: '냉대 기후 (북부/동부 유럽)', correctId: 'i2' }
+      ],
+      explanation: '남부는 덥고 건조해 흰 벽(빛 반사)과 수목농업, 서부는 비가 고르게 와 혼합농업, 북동부는 추워서 침엽수림(타이가)이 나타납니다.',
+      keyPoint: '지중해성=수목농업 / 서안해양성=혼합농업 / 냉대=타이가'
+    },
+    {
+      id: 'q9', type: 'match',
+      question: '각 국가의 대표적인 상징물을 알맞게 연결하세요.',
+      left: ['영국', '프랑스', '이탈리아'],
+      right: ['콜로세움', '에펠 탑', '빅 벤 (시계탑)'],
+      pairs: [[0, 2], [1, 1], [2, 0]],
+      explanation: '영국은 빅 벤(국회 의사당 시계탑)과 타워 브리지, 프랑스는 파리의 에펠 탑과 루브르 박물관, 이탈리아는 로마의 콜로세움이 대표적인 상징물입니다.',
+      keyPoint: '영국-빅벤 / 프랑스-에펠탑 / 이탈리아-콜로세움'
+    },
+    {
+      id: 'q10', type: 'hotspot',
+      question: '지도에서 냉대 기후가 주로 나타나며 <b>타이가</b>(침엽수림)가 넓게 분포하는 국가(러시아)의 위치를 클릭하세요.',
+      imageSvg: '<svg viewBox="0 0 300 200" class="w-full h-auto bg-blue-100 rounded-xl"><path d="M50 80 Q 70 50 120 70 T 280 40 L 290 190 L 100 150 Z" fill="#cbd5e1" stroke="#94a3b8"/><circle cx="80" cy="110" r="15" class="hotspot-target" data-id="western"/><text x="80" y="114" text-anchor="middle" font-size="10" pointer-events="none" fill="#1e293b">서부</text><circle cx="120" cy="150" r="15" class="hotspot-target" data-id="southern"/><text x="120" y="154" text-anchor="middle" font-size="10" pointer-events="none" fill="#1e293b">남부</text><circle cx="150" cy="60" r="15" class="hotspot-target" data-id="northern"/><text x="150" y="64" text-anchor="middle" font-size="10" pointer-events="none" fill="#1e293b">북부</text><circle cx="230" cy="80" r="25" class="hotspot-target" data-id="eastern"/><text x="230" y="84" text-anchor="middle" font-size="10" pointer-events="none" fill="#1e293b">동부(러시아)</text></svg>',
+      correctTargetId: 'eastern',
+      explanation: '러시아 등 동부 유럽과 북부 유럽 내륙은 겨울이 길고 추운 냉대 기후가 나타나 타이가 지대가 분포합니다.',
+      keyPoint: '러시아(동부 유럽) = 냉대 기후 = 타이가'
+    }
+  ];
+
+  // ==========================================
+  // 전역 상태 및 유틸리티
+  // ==========================================
+  let quizList = [];
+  let currentQIdx = 0;
+  let score = 0;
+  let startTime = 0;
+  let timerInterval = null;
+  let studentData = {};
+  let quizResults = [];
+  let currentAns = null; // 현재 문항의 임시 저장 답안
+  let dndSelected = null; // DND 선택된 아이템
+  let dndPlaced = {}; // DND 배치 상태
+  let matchSelectedLeft = null;
+  let matchMappings = {}; // 짝맞추기 매핑 상태
+
+  const els = {
+    start: document.getElementById('start-screen'),
+    quiz: document.getElementById('quiz-screen'),
+    result: document.getElementById('result-screen'),
+    modal: document.getElementById('feedback-modal'),
+    optsCont: document.getElementById('options-container'),
+    imgCont: document.getElementById('image-container'),
+    qText: document.getElementById('question-text'),
+    badge: document.getElementById('quiz-type-badge'),
+    submitBtn: document.getElementById('submit-btn')
+  };
+
+  function shuffleArray(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+  }
+
+  function initQuestionState() {
+    currentAns = null;
+    dndSelected = null;
+    dndPlaced = {};
+    matchSelectedLeft = null;
+    matchMappings = {};
+  }
+
+  // ⭐ 객관식 정답 위치 균등 분산 알고리즘 적용 및 데이터 초기화
+  function initQuizData() {
+    let mcqIndexes = [];
+    rawQuizData.forEach((q, idx) => { if(q.type === 'multiple') mcqIndexes.push(idx); });
+    
+    // 정답 인덱스 0~4 균등 생성 (5지 선다)
+    let distributions = [];
+    for(let i=0; i<mcqIndexes.length; i++) distributions.push(i % 5);
+    shuffleArray(distributions);
+
+    let mcqCounter = 0;
+    quizList = JSON.parse(JSON.stringify(rawQuizData)); // 깊은 복사
+    
+    quizList.forEach(q => {
+      if (q.type === 'multiple') {
+        let correctStr = q.options[q.answerIndex];
+        let wrongOpts = q.options.filter((_, idx) => idx !== q.answerIndex);
+        shuffleArray(wrongOpts); // 오답 보기 셔플
+        
+        let targetAnsIdx = distributions[mcqCounter++];
+        let newOpts = [];
+        let wIdx = 0;
+        for(let i=0; i<5; i++) { // 반드시 5개 구성
+          if(i === targetAnsIdx) newOpts.push(correctStr);
+          else newOpts.push(wrongOpts[wIdx++]);
+        }
+        q.options = newOpts;
+        q.answerIndex = targetAnsIdx;
+      }
+    });
+    
+    shuffleArray(quizList); // 전체 문항 셔플
+  }
+
+  // ==========================================
+  // 화면 제어 및 흐름
+  // ==========================================
+  function startQuiz() {
+    studentData = {
+      grade: document.getElementById('stu-grade').value.trim(),
+      class: document.getElementById('stu-class').value.trim(),
+      number: document.getElementById('stu-num').value.trim(),
+      name: document.getElementById('stu-name').value.trim(),
+    };
+    if(!studentData.grade || !studentData.class || !studentData.number || !studentData.name) {
+      alert("학년, 반, 번호, 이름을 모두 입력해주세요! 😊"); return;
+    }
+    
+    // 이중 저장용 로컬스토리지 사전 세팅
+    localStorage.setItem('eu_quiz_student', JSON.stringify(studentData));
+    
+    initQuizData();
+    currentQIdx = 0;
+    score = 0;
+    quizResults = [];
+    startTime = Date.now();
+    initQuestionState();
+    
+    els.start.classList.add('hidden');
+    els.quiz.classList.remove('hidden');
+    els.quiz.classList.add('flex');
+    
+    timerInterval = setInterval(updateTimer, 1000);
+    renderQuestion();
+  }
+
+  function updateTimer() {
+    const s = Math.floor((Date.now() - startTime) / 1000);
+    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    document.getElementById('quiz-timer').innerText = `${mm}:${ss}`;
+  }
+
+  function renderQuestion() {
+    const q = quizList[currentQIdx];
+    
+    // UI 초기화
+    els.optsCont.innerHTML = '';
+    els.imgCont.innerHTML = '';
+    els.imgCont.classList.add('hidden');
+    els.submitBtn.innerText = '정답 확인';
+    els.submitBtn.classList.remove('opacity-50');
+    els.submitBtn.disabled = false;
+    
+    // 프로그레스 바
+    document.getElementById('quiz-progress-text').innerText = `문제 ${currentQIdx + 1} / ${quizList.length}`;
+    document.getElementById('quiz-progress-bar').style.width = `${((currentQIdx) / quizList.length) * 100}%`;
+    
+    els.qText.innerHTML = q.question;
+    
+    // 유형 뱃지
+    const typeNames = {
+      'multiple':'객관식', 'ox':'OX퀴즈', 'short':'단답형', 
+      'consonant':'초성퀴즈', 'fivehints':'다섯고개', 'dnd':'드래그앤드롭', 
+      'match':'짝맞추기', 'hotspot':'핫스팟'
+    };
+    els.badge.innerText = typeNames[q.type];
+    
+    // 유형별 렌더링
+    if (q.type === 'multiple') {
+      const labels = ['①', '②', '③', '④', '⑤'];
+      q.options.forEach((opt, idx) => {
+        const btn = document.createElement('button');
+        btn.className = `option-btn w-full rounded-xl p-4 text-left flex items-start gap-3 shadow-md ${currentAns === idx ? 'selected' : ''}`;
+        btn.innerHTML = `<span class="text-blue-400 font-bold shrink-0 mt-0.5">${labels[idx]}</span> <span class="leading-snug">${opt}</span>`;
+        btn.onclick = () => selectOption(btn, idx);
+        els.optsCont.appendChild(btn);
+      });
+    } 
+    else if (q.type === 'ox') {
+      const wrap = document.createElement('div');
+      wrap.className = 'flex gap-4 h-32 w-full';
+      ['O', 'X'].forEach((opt, idx) => {
+        const val = idx === 0 ? true : false;
+        const btn = document.createElement('button');
+        btn.className = `option-btn flex-1 rounded-2xl flex items-center justify-center text-6xl font-black shadow-md ${currentAns === val ? 'selected' : ''}`;
+        btn.innerText = opt;
+        btn.onclick = () => selectOption(btn, val);
+        wrap.appendChild(btn);
+      });
+      els.optsCont.appendChild(wrap);
+    }
+    else if (q.type === 'short' || q.type === 'consonant') {
+      if(q.type === 'consonant') {
+        const hWrap = document.createElement('div');
+        hWrap.className = 'bg-blue-900/30 p-4 rounded-xl border border-blue-500/30 mb-4 text-center';
+        hWrap.innerHTML = `<span class="text-sm text-blue-400 font-bold block mb-1">초성 힌트</span><span class="text-3xl font-black tracking-widest text-white">${q.hint}</span>`;
+        els.optsCont.appendChild(hWrap);
+      }
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.placeholder = '정답을 입력하세요';
+      inp.className = 'w-full p-4 rounded-xl bg-slate-800 border-2 border-slate-600 focus:outline-none focus:border-blue-500 text-white text-xl text-center shadow-inner';
+      if (currentAns) inp.value = currentAns;
+      inp.oninput = (e) => currentAns = e.target.value.trim();
+      els.optsCont.appendChild(inp);
+      setTimeout(()=>inp.focus(), 100);
+    }
+    else if (q.type === 'fivehints') {
+      q.revealed = q.revealed || 1;
+      const wrap = document.createElement('div');
+      wrap.className = 'space-y-2 mb-4';
+      for(let i=0; i<q.revealed; i++) {
+        wrap.innerHTML += `<div class="bg-slate-800 p-3 rounded-lg border-l-4 border-blue-500 text-sm animate-[fadeIn_0.3s_ease-out]">💡 ${q.hints[i]}</div>`;
+      }
+      els.optsCont.appendChild(wrap);
+      
+      const inp = document.createElement('input');
+      inp.type = 'text'; inp.placeholder = '정답 입력';
+      inp.className = 'w-full p-4 rounded-xl bg-slate-800 border-2 border-slate-600 focus:outline-none focus:border-blue-500 text-white text-center shadow-inner mb-2';
+      if (currentAns) inp.value = currentAns;
+      inp.oninput = (e) => currentAns = e.target.value.trim();
+      els.optsCont.appendChild(inp);
+
+      if (q.revealed < q.hints.length) {
+        const moreBtn = document.createElement('button');
+        moreBtn.className = 'w-full p-3 rounded-xl bg-slate-700 text-slate-300 font-bold hover:bg-slate-600 transition text-sm';
+        moreBtn.innerHTML = `힌트 더 보기 (${q.revealed}/${q.hints.length})`;
+        moreBtn.onclick = () => { q.revealed++; renderQuestion(); };
+        els.optsCont.appendChild(moreBtn);
+      }
+    }
+    else if (q.type === 'dnd') {
+      // 터치 친화적 DND (Item 선택 후 Zone 선택)
+      const msg = document.createElement('div');
+      msg.className = 'text-center text-xs text-slate-400 mb-2';
+      msg.innerText = '👆 위 항목을 터치하고, 아래 알맞은 빈칸을 터치하세요.';
+      els.optsCont.appendChild(msg);
+
+      const itemsWrap = document.createElement('div');
+      itemsWrap.className = 'flex flex-wrap gap-2 mb-4 p-3 bg-slate-800 rounded-xl justify-center';
+      
+      q.items.forEach(item => {
+        if(Object.values(dndPlaced).includes(item.id)) return; // 이미 배치됨
+        const btn = document.createElement('button');
+        btn.className = `match-btn px-4 py-2 rounded-lg text-sm font-bold shadow ${dndSelected===item.id ? 'active' : ''}`;
+        btn.innerText = item.label;
+        btn.onclick = () => { dndSelected = item.id; renderQuestion(); };
+        itemsWrap.appendChild(btn);
+      });
+
+      const zonesWrap = document.createElement('div');
+      zonesWrap.className = 'grid grid-cols-1 gap-3';
+      q.zones.forEach(zone => {
+        const zDiv = document.createElement('div');
+        zDiv.className = `dnd-zone bg-slate-800/50 relative justify-center items-center ${dndSelected ? 'border-blue-400 bg-blue-900/10 cursor-pointer' : ''}`;
+        zDiv.innerHTML = `<span class="text-sm font-bold text-slate-300 mb-1">${zone.label}</span>`;
+        
+        if (dndPlaced[zone.id]) {
+          const pItem = q.items.find(i=>i.id === dndPlaced[zone.id]);
+          zDiv.innerHTML += `<div class="bg-green-600 text-white px-3 py-1 rounded shadow text-sm w-11/12 text-center z-10" onclick="event.stopPropagation(); cancelDnd('${zone.id}')">${pItem.label} ✕</div>`;
+          zDiv.classList.add('border-solid', 'border-green-500/50');
+        } else {
+          zDiv.innerHTML += `<div class="text-xs text-slate-500">(비어 있음)</div>`;
+          zDiv.onclick = () => {
+            if(dndSelected) { dndPlaced[zone.id] = dndSelected; dndSelected = null; renderQuestion(); }
+          };
+        }
+        zonesWrap.appendChild(zDiv);
+      });
+
+      els.optsCont.appendChild(itemsWrap);
+      els.optsCont.appendChild(zonesWrap);
+      
+      window.cancelDnd = (zId) => { delete dndPlaced[zId]; renderQuestion(); };
+      currentAns = dndPlaced; 
+    }
+    else if (q.type === 'match') {
+      const msg = document.createElement('div');
+      msg.className = 'text-center text-xs text-slate-400 mb-2';
+      msg.innerText = '👆 왼쪽 항목을 선택 후, 알맞은 오른쪽 항목을 선택하세요.';
+      els.optsCont.appendChild(msg);
+
+      const wrap = document.createElement('div');
+      wrap.className = 'flex justify-between gap-4';
+      
+      ['left', 'right'].forEach(side => {
+        const col = document.createElement('div');
+        col.className = 'flex flex-col gap-2 flex-1';
+        q[side].forEach((text, idx) => {
+          const btn = document.createElement('button');
+          btn.className = `match-btn p-3 rounded-xl text-sm shadow flex justify-between items-center`;
+          btn.innerHTML = `<span>${text}</span> <span class="badge w-5 h-5 rounded-full text-xs flex items-center justify-center bg-slate-700"></span>`;
+          
+          // 매칭 상태 확인
+          let matchedNum = null;
+          Object.keys(matchMappings).forEach(lIdx => {
+            if (side === 'left' && lIdx == idx) matchedNum = parseInt(lIdx)+1;
+            if (side === 'right' && matchMappings[lIdx] == idx) matchedNum = parseInt(lIdx)+1;
+          });
+
+          if (matchedNum) {
+            btn.classList.add('matched');
+            btn.querySelector('.badge').innerText = matchedNum;
+            btn.querySelector('.badge').classList.replace('bg-slate-700', 'bg-white');
+            btn.querySelector('.badge').classList.add('text-green-700', 'font-bold');
+            btn.onclick = () => { // 취소 로직
+              if(side === 'left') delete matchMappings[idx];
+              else { const k = Object.keys(matchMappings).find(k=>matchMappings[k]==idx); delete matchMappings[k]; }
+              renderQuestion();
+            };
+          } else {
+            if (side === 'left') {
+              if (matchSelectedLeft === idx) btn.classList.add('active');
+              btn.onclick = () => { matchSelectedLeft = idx; renderQuestion(); };
+            } else {
+              if (matchSelectedLeft !== null) {
+                btn.classList.add('border-blue-400', 'cursor-pointer');
+                btn.onclick = () => { matchMappings[matchSelectedLeft] = idx; matchSelectedLeft = null; renderQuestion(); };
+              }
+            }
+          }
+          col.appendChild(btn);
+        });
+        wrap.appendChild(col);
+      });
+      els.optsCont.appendChild(wrap);
+      currentAns = matchMappings;
+    }
+    else if (q.type === 'hotspot') {
+      els.imgCont.classList.remove('hidden');
+      els.imgCont.innerHTML = q.imageSvg;
+      const targets = els.imgCont.querySelectorAll('.hotspot-target');
+      targets.forEach(t => {
+        t.onclick = () => {
+          targets.forEach(tt => tt.classList.replace('fill-blue-500', 'fill-[rgba(59,130,246,0.5)]'));
+          t.classList.replace('fill-[rgba(59,130,246,0.5)]', 'fill-blue-500');
+          currentAns = t.dataset.id;
+        }
+      });
+    }
+  }
+
+  function selectOption(btnElem, val) {
+    const btns = els.optsCont.querySelectorAll('.option-btn');
+    btns.forEach(b => b.classList.remove('selected'));
+    btnElem.classList.add('selected');
+    currentAns = val;
+  }
+
+  // ==========================================
+  // 정답 제출 및 피드백 로직
+  // ==========================================
+  function submitAnswer() {
+    const q = quizList[currentQIdx];
+    
+    // 유효성 검사
+    if (currentAns === null || currentAns === undefined || currentAns === '') {
+      alert('정답을 입력/선택해주세요! 😊'); return;
+    }
+    if (q.type === 'dnd' && Object.keys(currentAns).length !== q.zones.length) {
+      alert('모든 빈칸을 채워주세요! 😊'); return;
+    }
+    if (q.type === 'match' && Object.keys(currentAns).length !== q.left.length) {
+      alert('모든 짝을 맞춰주세요! 😊'); return;
+    }
+
+    let isCorrect = false;
+    let formattedStudentAns = String(currentAns);
+    let formattedCorrectAns = '';
+
+    // 정오답 판정 및 포맷팅 (시트에 전송될 상세 텍스트 변환)
+    if (q.type === 'multiple') {
+      isCorrect = (currentAns === q.answerIndex);
+      formattedStudentAns = `보기 ${currentAns + 1} (${q.options[currentAns]})`;
+      formattedCorrectAns = `보기 ${q.answerIndex + 1} (${q.options[q.answerIndex]})`;
+      
+      // 보기 강조 애니메이션
+      const btns = els.optsCont.querySelectorAll('.option-btn');
+      if(isCorrect) {
+        btns[currentAns].classList.add('correct-highlight');
+      } else {
+        btns[currentAns].classList.add('wrong-highlight');
+        btns[q.answerIndex].classList.add('correct-highlight');
+      }
+    } 
+    else if (q.type === 'ox') {
+      isCorrect = (currentAns === q.answer);
+      formattedStudentAns = currentAns ? 'O' : 'X';
+      formattedCorrectAns = q.answer ? 'O' : 'X';
+    }
+    else if (q.type === 'short') {
+      isCorrect = q.answers.some(a => a.toLowerCase().replace(/\s/g,'') === currentAns.toLowerCase().replace(/\s/g,''));
+      formattedStudentAns = currentAns;
+      formattedCorrectAns = q.answers[0];
+    }
+    else if (q.type === 'consonant') {
+      isCorrect = (currentAns.replace(/\s/g,'') === q.answer.replace(/\s/g,''));
+      formattedStudentAns = currentAns;
+      formattedCorrectAns = q.answer;
+    }
+    else if (q.type === 'fivehints') {
+      isCorrect = (currentAns.replace(/\s/g,'') === q.answer.replace(/\s/g,''));
+      formattedStudentAns = currentAns;
+      formattedCorrectAns = q.answer;
+      if(isCorrect) q.explanation = `${q.revealed}번째 힌트에서 맞혔어요! 대단해요 🌟<br>` + q.explanation;
+    }
+    else if (q.type === 'dnd') {
+      let correctCnt = 0;
+      let sAnsArr = [];
+      let cAnsArr = [];
+      q.zones.forEach(z => { 
+        if(currentAns[z.id] === z.correctId) correctCnt++; 
+        const sItem = q.items.find(i => i.id === currentAns[z.id]);
+        const cItem = q.items.find(i => i.id === z.correctId);
+        sAnsArr.push(`[${z.label}] ${sItem ? sItem.label : '없음'}`);
+        cAnsArr.push(`[${z.label}] ${cItem ? cItem.label : ''}`);
+      });
+      isCorrect = (correctCnt === q.zones.length);
+      formattedStudentAns = sAnsArr.join(' / ');
+      formattedCorrectAns = cAnsArr.join(' / ');
+      
+      // 오답 영역 빨간 테두리 표시 (UI 피드백)
+      if(!isCorrect) {
+        const zoneElems = els.optsCont.querySelectorAll('.dnd-zone');
+        q.zones.forEach((z, i) => {
+          if(currentAns[z.id] !== z.correctId) {
+             zoneElems[i].classList.replace('border-slate-400', 'border-red-500');
+             zoneElems[i].classList.add('bg-red-900/20');
+          }
+        });
+      }
+    }
+    else if (q.type === 'match') {
+      let correctCnt = 0;
+      let sAnsArr = [];
+      let cAnsArr = [];
+      q.pairs.forEach(p => { 
+        if(currentAns[p[0]] === p[1]) correctCnt++; 
+        cAnsArr.push(`[${q.left[p[0]]}] ${q.right[p[1]]}`);
+      });
+      q.left.forEach((l, idx) => {
+        const rIdx = currentAns[idx];
+        sAnsArr.push(`[${l}] ${rIdx !== undefined ? q.right[rIdx] : '없음'}`);
+      });
+      isCorrect = (correctCnt === q.pairs.length);
+      formattedStudentAns = sAnsArr.join(' / ');
+      formattedCorrectAns = cAnsArr.join(' / ');
+    }
+    else if (q.type === 'hotspot') {
+      isCorrect = (currentAns === q.correctTargetId);
+      formattedStudentAns = `선택영역: ${currentAns}`;
+      formattedCorrectAns = `정답영역: ${q.correctTargetId}`;
+    }
+
+    if (isCorrect) score++;
+
+    // 결과 저장
+    quizResults.push({
+      id: q.id,
+      type: q.type,
+      question: q.question,
+      studentAnswer: formattedStudentAns,
+      correctAnswer: formattedCorrectAns,
+      isCorrect: isCorrect,
+      explanation: q.explanation
+    });
+
+    showFeedback(isCorrect, q, formattedStudentAns, formattedCorrectAns);
+  }
+
+  function showFeedback(isCorrect, q, sAns, cAns) {
+    const m = els.modal;
+    const icon = document.getElementById('feedback-icon');
+    const title = document.getElementById('feedback-title');
+    const stuAnsDiv = document.getElementById('feedback-student-answer');
+    const exp = document.getElementById('feedback-explanation');
+    const keyPt = document.getElementById('feedback-keypoint');
+    const confWrap = document.getElementById('feedback-confusing');
+    const confText = document.getElementById('feedback-confusing-text');
+    
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+    
+    // 중학교 톤 앤 매너 적용
+    if (isCorrect) {
+      icon.innerText = '🎉';
+      title.innerText = '정답이에요!';
+      title.className = 'text-green-400 font-black text-2xl';
+      stuAnsDiv.classList.add('hidden');
+    } else {
+      icon.innerText = '😊';
+      title.innerText = '아쉬워요, 다시 한번 확인해봐요!';
+      title.className = 'text-red-400 font-black text-xl';
+      
+      stuAnsDiv.classList.remove('hidden');
+      if(q.type === 'ox') {
+         stuAnsDiv.innerHTML = `<b>${sAns}</b>라고 생각하셨군요! 하지만 이 내용은 <b>${cAns}</b>예요. 왜냐하면...`;
+      } else if (q.type === 'short' || q.type === 'consonant') {
+         stuAnsDiv.innerHTML = `내가 쓴 답: <span class="text-red-400 line-through mr-2">${sAns}</span> → 정답: <span class="text-green-400 font-bold">${cAns}</span>`;
+      } else {
+         stuAnsDiv.innerHTML = `내가 선택한 답: <span class="text-red-400">${sAns}</span> <br>정답: <span class="text-green-400 font-bold">${cAns}</span>`;
+      }
+    }
+
+    exp.innerHTML = q.explanation;
+    keyPt.innerHTML = q.keyPoint;
+    
+    if (!isCorrect && q.confusingPoint) {
+      confWrap.classList.remove('hidden');
+      confText.innerHTML = q.confusingPoint;
+    } else {
+      confWrap.classList.add('hidden');
+    }
+  }
+
+  function nextQuestion() {
+    els.modal.classList.remove('flex');
+    els.modal.classList.add('hidden');
+    
+    currentQIdx++;
+    if (currentQIdx < quizList.length) {
+      initQuestionState();
+      renderQuestion();
+    } else {
+      showResult();
+    }
+  }
+
+  // ==========================================
+  // 결과 화면 및 서버 전송
+  // ==========================================
+  function showResult() {
+    clearInterval(timerInterval);
+    els.quiz.classList.add('hidden');
+    els.quiz.classList.remove('flex');
+    els.result.classList.remove('hidden');
+    els.result.classList.add('flex');
+
+    const pct = Math.round((score / quizList.length) * 100);
+    const timeStr = document.getElementById('quiz-timer').innerText;
+    
+    document.getElementById('result-score').innerText = `${score}점`;
+    document.getElementById('result-pct').innerText = pct;
+    document.getElementById('result-time').innerText = timeStr;
+    
+    // 격려 메시지 (중학교 톤)
+    let msg = '';
+    if (pct >= 90) msg = "완벽해요! 정말 열심히 공부했군요 🏆";
+    else if (pct >= 70) msg = "잘했어요! 조금만 더 하면 완벽해요 💪";
+    else msg = "괜찮아요, 틀린 문제 보며 다시 도전해봐요! 😊";
+    document.getElementById('result-message').innerText = msg;
+
+    // 틀린 문제 재도전 버튼 표시
+    if (score < quizList.length) {
+      document.getElementById('retry-btn').classList.remove('hidden');
+    }
+
+    // 요약표
+    const ul = document.getElementById('result-list');
+    ul.innerHTML = '';
+    quizResults.forEach((r, idx) => {
+      const li = document.createElement('li');
+      li.className = `p-2 rounded flex items-center justify-between border-b border-slate-700 ${r.isCorrect?'bg-green-900/10':'bg-red-900/10'}`;
+      li.innerHTML = `
+        <span class="truncate w-1/2 text-slate-300">Q${idx+1}. <span class="text-xs text-slate-500">(${r.type})</span></span>
+        <span class="w-1/4 text-center text-xs ${r.isCorrect?'text-green-400':'text-red-400'} truncate" title="${r.studentAnswer}">${r.studentAnswer}</span>
+        <span class="w-1/4 text-right ${r.isCorrect?'text-green-400 font-bold':'text-slate-500 text-xs'}">${r.isCorrect?'✅':'❌'}</span>
+      `;
+      ul.appendChild(li);
+    });
+
+    // 🌟 결과 화면 진입 시 구글 시트 자동 제출 (학생 편의성 극대화)
+    saveAndFinish();
+  }
+
+  function retryWrong() {
+    // 틀린 문제만 필터링하여 다시 퀴즈 세팅
+    const wrongIds = quizResults.filter(r => !r.isCorrect).map(r => r.id);
+    quizList = quizList.filter(q => wrongIds.includes(q.id));
+    quizList.forEach(q => { if(q.type === 'fivehints') q.revealed = 1; });
+    
+    currentQIdx = 0;
+    score = 0;
+    quizResults = [];
+    startTime = Date.now();
+    initQuestionState();
+    
+    els.result.classList.add('hidden');
+    els.result.classList.remove('flex');
+    els.quiz.classList.remove('hidden');
+    els.quiz.classList.add('flex');
+    
+    timerInterval = setInterval(updateTimer, 1000);
+    renderQuestion();
+  }
+
+  // ⭐ 로컬스토리지 우선 저장 & Apps Script 전송
+  async function saveAndFinish() {
+    const btn = document.getElementById('finish-btn');
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 저장 중...';
+    btn.disabled = true;
+
+    // 페이로드 구성
+    const typeCounts = {};
+    rawQuizData.forEach(q => { typeCounts[q.type] = (typeCounts[q.type]||0)+1; });
+
+    const payload = {
+      quizTitle: "유럽의 국가와 자연환경 퀴즈",
+      subject: "사회",
+      unit: "유럽",
+      grade: studentData.grade,
+      class: studentData.class,
+      number: studentData.number,
+      name: studentData.name,
+      studentKey: `${studentData.grade}-${studentData.class}-${studentData.number}-${studentData.name}`,
+      teacherEmail: TEACHER_EMAIL,
+      score: score,
+      totalQuestions: quizList.length,
+      percentage: Math.round((score / quizList.length) * 100),
+      wrongCount: quizList.length - score,
+      duration: document.getElementById('quiz-timer').innerText,
+      typeBreakdown: typeCounts,
+      questions: quizResults
+    };
+
+    // 1. LocalStorage 무조건 저장 보장
+    const history = JSON.parse(localStorage.getItem('eu_quiz_history') || '[]');
+    history.push({...payload, timestamp: new Date().toISOString()});
+    localStorage.setItem('eu_quiz_history', JSON.stringify(history));
+
+    // 2. Apps Script 전송 (URL이 있는 경우에만)
+    if (!SCRIPT_URL || SCRIPT_URL.trim() === '') {
+      finishSuccess('기기에만 저장되었습니다. (서버 연결 안 됨)');
+      return;
+    }
+
+    try {
+      await fetch(SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // CORS 방지용 꼼수
+        body: JSON.stringify(payload)
+      });
+      finishSuccess('구글 시트 전송 완료!');
+    } catch (err) {
+      console.error('서버 전송 오류(로컬 저장은 완료):', err);
+      finishSuccess('로컬 저장 완료 (서버 전송 실패)');
+    }
+  }
+
+  function finishSuccess(msg) {
+    const btn = document.getElementById('finish-btn');
+    btn.classList.replace('from-blue-500', 'from-slate-600');
+    btn.classList.replace('to-green-500', 'to-slate-500');
+    btn.innerHTML = `<i class="fa-solid fa-check"></i> ${msg}`;
+    
+    // 자동 새로고침(location.reload) 제거: 제출 완료 후 학생이 결과를 충분히 보고 오답 노트를 활용할 수 있도록 함
+  }
+
+  // 애니메이션용 커스텀 스타일 주입
+  const style = document.createElement('style');
+  style.innerHTML = `@keyframes fadeIn { from { opacity:0; transform:translateY(-10px); } to { opacity:1; transform:translateY(0); } }`;
+  document.head.appendChild(style);
+</script>
+</body>
+</html>
